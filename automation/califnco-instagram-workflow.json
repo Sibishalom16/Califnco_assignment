@@ -1,0 +1,104 @@
+{
+  "name": "Califnco Daily AI Instagram Auto-Poster",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Daily 10 AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const products = [\n  { name: 'Califnco AquaPure RO+UV+UF 12L', category: 'Domestic RO', price: 12999, features: '7-stage purification, Copper Mineralizer, TDS Controller' },\n  { name: 'Califnco Alkaline Pro 15L', category: 'Alkaline Purifier', price: 15499, features: 'pH Booster, Smart LED Display, Zero Water Wastage' },\n  { name: 'Califnco Commercial 50 LPH RO', category: 'Commercial RO', price: 34999, features: 'Heavy-duty stainless steel skid, Dual Membrane, Auto-Flush' },\n  { name: 'Califnco Under-Sink Slim RO', category: 'Under-Sink', price: 14299, features: 'Compact kitchen design, Hydrostatic tank, Instant flow' }\n];\n\nconst dayIndex = new Date().getDate() % products.length;\nconst product = products[dayIndex];\n\nconst imagePrompt = encodeURIComponent(`Modern sleek luxury water purifier ${product.name} on a clean marble kitchen counter, crystal clear water glass next to it, soft sunlight, commercial product photography, 4k`);\nconst imageUrl = `https://image.pollinations.ai/prompt/${imagePrompt}?width=1080&height=1080&nologo=true`;\n\nreturn [{ json: { ...product, imageUrl } }];"
+      },
+      "id": "pick-product",
+      "name": "Pick Daily Product & AI Image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=YOUR_GEMINI_API_KEY",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"Write a short, engaging Instagram promotional caption with 5 relevant hashtags for this water purifier product: {{ $json.name }}. Price: ₹{{ $json.price }}. Key features: {{ $json.features }}. Brand: Califnco.\"\n    }]\n  }]\n}",
+        "options": {}
+      },
+      "id": "gemini-caption",
+      "name": "Generate AI Caption (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const product = $('Pick Daily Product & AI Image').first().json;\nconst aiResponse = $input.first().json;\nconst caption = aiResponse?.candidates?.[0]?.content?.parts?.[0]?.text || `Pure water, pure life! Discover the ${product.name} at ₹${product.price}. #Califnco #CleanWater #ROPurifier`;\n\nreturn [{\n  json: {\n    productName: product.name,\n    imageUrl: product.imageUrl,\n    caption: caption.trim()\n  }\n}];"
+      },
+      "id": "format-post",
+      "name": "Format Instagram Post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/YOUR_IG_USER_ID/media",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"image_url\": \"{{ $json.imageUrl }}\",\n  \"caption\": \"{{ $json.caption }}\",\n  \"access_token\": \"YOUR_META_ACCESS_TOKEN\"\n}",
+        "options": {}
+      },
+      "id": "ig-create-media",
+      "name": "Instagram: Create Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1160, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/YOUR_IG_USER_ID/media_publish",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"creation_id\": \"{{ $json.id }}\",\n  \"access_token\": \"YOUR_META_ACCESS_TOKEN\"\n}",
+        "options": {}
+      },
+      "id": "ig-publish-media",
+      "name": "Instagram: Publish Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1400, 300]
+    }
+  ],
+  "connections": {
+    "Daily 10 AM Trigger": {
+      "main": [[{ "node": "Pick Daily Product & AI Image", "type": "main", "index": 0 }]]
+    },
+    "Pick Daily Product & AI Image": {
+      "main": [[{ "node": "Generate AI Caption (Gemini)", "type": "main", "index": 0 }]]
+    },
+    "Generate AI Caption (Gemini)": {
+      "main": [[{ "node": "Format Instagram Post", "type": "main", "index": 0 }]]
+    },
+    "Format Instagram Post": {
+      "main": [[{ "node": "Instagram: Create Media", "type": "main", "index": 0 }]]
+    },
+    "Instagram: Create Media": {
+      "main": [[{ "node": "Instagram: Publish Post", "type": "main", "index": 0 }]]
+    }
+  }
+}
